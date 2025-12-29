@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>XAI-PE Analyzer | Explainable Malware Detection</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="header">
+            <div class="logo">
+                <span class="logo-icon">🔬</span>
+                <span class="logo-text">XAI-PE Analyzer</span>
+            </div>
+            <p class="tagline">Explainable AI for Malware Detection</p>
+        </header>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Upload Section -->
+            <section class="upload-section">
+                <div class="upload-card">
+                    <div class="upload-area" id="uploadArea">
+                        <div class="upload-icon">📁</div>
+                        <h2>Drop PE File Here</h2>
+                        <p>or click to browse</p>
+                        <p class="file-types">Supports: .exe, .dll, .sys, .scr, .ocx</p>
+                        <input type="file" id="fileInput" accept=".exe,.dll,.sys,.scr,.ocx" hidden>
+                    </div>
+                    
+                    <div class="divider">
+                        <span>OR</span>
+                    </div>
+                    
+                    <div class="path-input-container">
+                        <input type="text" id="pathInput" placeholder="Enter file path (e.g., C:\Windows\System32\notepad.exe)">
+                        <button id="scanPathBtn" class="btn btn-primary">Scan Path</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Results Section -->
+            <section class="results-section" id="resultsSection" style="display: none;">
+                <div class="results-card">
+                    <!-- Verdict -->
+                    <div class="verdict-container" id="verdictContainer">
+                        <div class="verdict-icon" id="verdictIcon">⏳</div>
+                        <div class="verdict-label" id="verdictLabel">Analyzing...</div>
+                        <div class="confidence-text" id="confidenceText"></div>
+                        <div class="confidence-bar">
+                            <div class="confidence-fill" id="confidenceFill"></div>
+                        </div>
+                    </div>
+
+                    <!-- File Info -->
+                    <div class="info-section" id="fileInfo">
+                        <h3>📄 File Information</h3>
+                        <div class="info-grid" id="fileInfoGrid"></div>
+                    </div>
+
+                    <!-- Explanation -->
+                    <div class="explanation-section" id="explanationSection">
+                        <h3>🔍 Analysis Explanation</h3>
+                        <div class="features-list" id="featuresList"></div>
+                    </div>
+
+                    <!-- Actions -->
+                    <div class="actions">
+                        <button class="btn btn-secondary" id="newScanBtn">New Scan</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Loading Overlay -->
+            <div class="loading-overlay" id="loadingOverlay" style="display: none;">
+                <div class="loading-spinner"></div>
+                <p>Analyzing PE file...</p>
+            </div>
+        </main>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p>XAI-PE Analyzer • Powered by XGBoost + SHAP</p>
+        </footer>
+    </div>
+
+    <script src="/static/js/app.js"></script>
+</body>
+</html>

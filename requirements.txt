@@ -1,0 +1,32 @@
+# Core dependencies
+pefile>=2023.2.7
+lief>=0.14.0
+
+# Machine Learning
+xgboost>=2.0.0
+lightgbm>=4.0.0
+scikit-learn>=1.3.0
+
+# Explainability
+shap>=0.44.0
+
+# Data processing
+numpy>=1.24.0
+pandas>=2.0.0
+
+# Visualization
+matplotlib>=3.7.0
+
+# CLI
+click>=8.1.0
+rich>=13.0.0
+
+# Progress bars
+tqdm>=4.65.0
+
+# Optional: EMBER dataset support
+# ember>=0.1.0
+
+# Testing
+pytest>=7.0.0
+pytest-cov>=4.0.0
