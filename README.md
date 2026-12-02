@@ -9,7 +9,7 @@
 
 A machine learning tool for detecting malware in Windows Portable Executable (PE) files with **explainable AI** - understand *why* a file is classified as malicious or benign.
 
-![XAI-PE Web Interface](docs/screenshot.png)
+![XAI-PE report: verdict, malware probability and the features that moved it](docs/screenshot.png)
 
 ---
 
@@ -18,7 +18,7 @@ A machine learning tool for detecting malware in Windows Portable Executable (PE
 - 🎯 **High Accuracy Detection** - XGBoost/LightGBM classifiers with GPU acceleration
 - 🔍 **Explainable Predictions** - SHAP-based explanations for every decision
 - 📊 **412 Security Features** - Headers, sections, imports, entropy, byte histograms
-- 🌐 **Web Interface** - Modern dark-themed UI for easy analysis
+- 🌐 **Web Interface** - Drop several files to queue a batch, or scan a path on the machine. Each report shows the verdict, the features that pushed it toward benign or malware, sections with entropy, flagged imports and hashes, with JSON export
 - 💻 **CLI Tool** - Command-line interface for automation and scripting
 - 📈 **EMBER Compatible** - Train on the EMBER dataset (1.1M samples)
 
@@ -30,8 +30,8 @@ A machine learning tool for detecting malware in Windows Portable Executable (PE
 
 ```bash
 # Clone the repository
-git clone https://github.com/yourusername/xai-pe-analyzer.git
-cd xai-pe-analyzer
+git clone https://github.com/nishika25-ta/XAI.git
+cd XAI
 
 # Create virtual environment
 python -m venv venv
@@ -76,6 +76,8 @@ python -m xai_pe scan ./samples/ --model ./models/demo --output results.json
 python app.py
 # Open http://localhost:5000
 ```
+
+![XAI-PE welcome screen](docs/screenshot-welcome.png)
 
 ---
 

@@ -56,10 +56,85 @@ def allowed_file(filename):
     return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
 
 
+MACHINES = {0x14C: "x86", 0x8664: "x64", 0x1C0: "ARM", 0x1C4: "ARM Thumb-2", 0xAA64: "ARM64"}
+SUBSYSTEMS = {1: "Native", 2: "Windows GUI", 3: "Windows console", 9: "Windows CE", 10: "EFI application"}
+MAX_TOP_FEATURES = 10
+
+
+def describe_pe(xai, filepath):
+    """Summarise the PE structure for the report; None if it cannot be parsed."""
+    try:
+        raw = xai.extractor.extract_features(filepath)
+    except Exception as exc:  # the verdict still stands without the details
+        app.logger.warning("PE details unavailable for %s: %s", filepath, exc)
+        return None
+
+    general = raw.get("general", {})
+    header = raw.get("header", {})
+    imports = raw.get("imports", {})
+    machine = header.get("machine")
+    return {
+        "size": general.get("file_size"),
+        "kind": "DLL" if header.get("is_dll") else "Executable",
+        "machine": MACHINES.get(machine, hex(machine) if machine else None),
+        "subsystem": SUBSYSTEMS.get(header.get("subsystem"), header.get("subsystem")),
+        "compiled": header.get("timestamp") or None,
+        "signed": bool(general.get("has_signature")),
+        "has_debug": bool(general.get("has_debug")),
+        "has_tls": bool(general.get("has_tls")),
+        "sections": [
+            {
+                "name": s.get("name") or "(unnamed)",
+                "raw_size": s.get("raw_size"),
+                "virtual_size": s.get("virtual_size"),
+                "entropy": round(float(s.get("entropy", 0)), 3),
+                "read": bool(s.get("is_readable")),
+                "write": bool(s.get("is_writable")),
+                "execute": bool(s.get("is_executable")),
+            }
+            for s in raw.get("sections", [])
+        ],
+        "imports": {
+            "dll_count": imports.get("num_dlls", 0),
+            "function_count": imports.get("num_imports", 0),
+            "dlls": list(imports.get("dll_names", []))[:60],
+            "suspicious": list(imports.get("suspicious_imports", [])),
+        },
+    }
+
+
+def build_response(xai, result, filepath, filename, path=None):
+    """Shape an analyzer result into the JSON both scan routes return."""
+    response = {
+        "success": True,
+        "filename": filename,
+        "prediction": result["prediction_label"],
+        "confidence": round(result["confidence"] * 100, 2),
+        "probability_malware": round(result["probability_malware"] * 100, 2),
+        "probability_benign": round(result["probability_benign"] * 100, 2),
+        "hashes": result.get("hashes", {}),
+        "pe": describe_pe(xai, filepath),
+    }
+    if path:
+        response["path"] = path
+    if "explanation" in result:
+        response["explanation"] = {
+            "top_features": result["explanation"]["top_features"][:MAX_TOP_FEATURES],
+            "text": result["explanation"]["explanation_text"],
+        }
+    return response
+
+
 @app.route("/")
 def index():
     """Serve the main UI."""
     return render_template("index.html")
+
+
+@app.route("/favicon.ico")
+def favicon():
+    """Serve the logo mark as the browser icon."""
+    return send_from_directory(Path(app.static_folder) / "img", "favicon.ico", mimetype="image/vnd.microsoft.icon")
 
 
 @app.route("/api/analyze", methods=["POST"])
@@ -75,41 +150,21 @@ def analyze_file():
     if not allowed_file(file.filename):
         return jsonify({"error": f"Invalid file type. Allowed: {', '.join(ALLOWED_EXTENSIONS)}"}), 400
     
+    filename = secure_filename(file.filename) or "upload.exe"
+    filepath = os.path.join(app.config["UPLOAD_FOLDER"], filename)
     try:
-        # Save uploaded file
-        filename = secure_filename(file.filename)
-        filepath = os.path.join(app.config["UPLOAD_FOLDER"], filename)
         file.save(filepath)
         
         # Analyze
         xai = get_analyzer()
         result = xai.analyze(filepath, explain=True)
-        
-        # Clean up
-        os.remove(filepath)
-        
-        # Format response
-        response = {
-            "success": True,
-            "filename": filename,
-            "prediction": result["prediction_label"],
-            "confidence": round(result["confidence"] * 100, 2),
-            "probability_malware": round(result["probability_malware"] * 100, 2),
-            "probability_benign": round(result["probability_benign"] * 100, 2),
-            "hashes": result.get("hashes", {}),
-        }
-        
-        # Add explanation if available
-        if "explanation" in result:
-            response["explanation"] = {
-                "top_features": result["explanation"]["top_features"][:10],
-                "text": result["explanation"]["explanation_text"],
-            }
-        
-        return jsonify(response)
-        
+        return jsonify(build_response(xai, result, filepath, filename))
+
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+    finally:
+        if os.path.exists(filepath):
+            os.remove(filepath)
 
 
 @app.route("/api/scan-path", methods=["POST"])
@@ -126,25 +181,7 @@ def scan_path():
     try:
         xai = get_analyzer()
         result = xai.analyze(filepath, explain=True)
-        
-        response = {
-            "success": True,
-            "filename": os.path.basename(filepath),
-            "path": filepath,
-            "prediction": result["prediction_label"],
-            "confidence": round(result["confidence"] * 100, 2),
-            "probability_malware": round(result["probability_malware"] * 100, 2),
-            "probability_benign": round(result["probability_benign"] * 100, 2),
-            "hashes": result.get("hashes", {}),
-        }
-        
-        if "explanation" in result:
-            response["explanation"] = {
-                "top_features": result["explanation"]["top_features"][:10],
-                "text": result["explanation"]["explanation_text"],
-            }
-        
-        return jsonify(response)
+        return jsonify(build_response(xai, result, filepath, os.path.basename(filepath), path=filepath))
         
     except Exception as e:
         return jsonify({"error": str(e)}), 500
@@ -162,7 +199,7 @@ def model_info():
             "success": True,
             "model_loaded": xai.classifier.is_fitted,
             "top_features": [
-                {"name": name, "importance": round(imp, 4)}
+                {"name": name, "importance": round(float(imp), 4)}
                 for name, imp in top_features
             ],
         })

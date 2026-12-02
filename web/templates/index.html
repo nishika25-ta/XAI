@@ -4,88 +4,222 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>XAI-PE Analyzer | Explainable Malware Detection</title>
+    <meta name="description" content="Scan Windows executables for malware and see which features drove the verdict, explained with SHAP.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="icon" href="/static/img/logo-mark.svg" type="image/svg+xml">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="apple-touch-icon" href="/static/img/logo-mark-180.png">
+    <meta name="theme-color" content="#16191e">
     <link rel="stylesheet" href="/static/css/style.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script>document.documentElement.classList.add('js');</script>
 </head>
 <body>
-    <div class="app-container">
-        <!-- Header -->
-        <header class="header">
-            <div class="logo">
-                <span class="logo-icon">🔬</span>
-                <span class="logo-text">XAI-PE Analyzer</span>
-            </div>
-            <p class="tagline">Explainable AI for Malware Detection</p>
-        </header>
+    <a class="skip" href="#main">Skip to content</a>
 
-        <!-- Main Content -->
-        <main class="main-content">
-            <!-- Upload Section -->
-            <section class="upload-section">
-                <div class="upload-card">
-                    <div class="upload-area" id="uploadArea">
-                        <div class="upload-icon">📁</div>
-                        <h2>Drop PE File Here</h2>
-                        <p>or click to browse</p>
-                        <p class="file-types">Supports: .exe, .dll, .sys, .scr, .ocx</p>
-                        <input type="file" id="fileInput" accept=".exe,.dll,.sys,.scr,.ocx" hidden>
-                    </div>
-                    
-                    <div class="divider">
-                        <span>OR</span>
-                    </div>
-                    
-                    <div class="path-input-container">
-                        <input type="text" id="pathInput" placeholder="Enter file path (e.g., C:\Windows\System32\notepad.exe)">
-                        <button id="scanPathBtn" class="btn btn-primary">Scan Path</button>
-                    </div>
+    <header class="topbar">
+        <div class="topbar__inner">
+            <a class="wordmark" href="/" aria-label="XAI-PE Analyzer home">
+                <img class="wordmark__mark" src="/static/img/logo-mark.svg" width="28" height="28" alt="">
+                <span class="wordmark__name">XAI-PE</span>
+                <span class="wordmark__product">Analyzer</span>
+            </a>
+            <nav class="tabs" role="tablist" aria-label="Views">
+                <button class="tabs__tab" type="button" role="tab" id="tab-scan" aria-controls="view-scan" aria-selected="true">Scan</button>
+                <button class="tabs__tab" type="button" role="tab" id="tab-model" aria-controls="view-model" aria-selected="false" tabindex="-1">Model</button>
+            </nav>
+            <p class="model-status" id="modelStatus" aria-live="polite">Checking model</p>
+        </div>
+    </header>
+
+    <main id="main" class="shell">
+        <!-- Scan view -->
+        <section class="view view--scan" id="view-scan" role="tabpanel" aria-labelledby="tab-scan">
+            <aside class="rail" aria-label="New scan and history">
+                <h1 class="rail__title">Scan a file</h1>
+
+                <div class="drop" id="uploadArea">
+                    <svg class="drop__icon" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M4 15v4h16v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>
+                    <span class="drop__head">Drop executables here</span>
+                    <span class="drop__help" id="dropHelp">Several at once queue up. Takes .exe, .dll, .sys, .scr and .ocx up to 100 MB.</span>
+                    <button class="btn btn--outline btn--sm" type="button" id="chooseBtn" aria-describedby="dropHelp">Choose files</button>
+                    <input type="file" id="fileInput" accept=".exe,.dll,.sys,.scr,.ocx" multiple hidden>
                 </div>
-            </section>
 
-            <!-- Results Section -->
-            <section class="results-section" id="resultsSection" style="display: none;">
-                <div class="results-card">
-                    <!-- Verdict -->
-                    <div class="verdict-container" id="verdictContainer">
-                        <div class="verdict-icon" id="verdictIcon">⏳</div>
-                        <div class="verdict-label" id="verdictLabel">Analyzing...</div>
-                        <div class="confidence-text" id="confidenceText"></div>
-                        <div class="confidence-bar">
-                            <div class="confidence-fill" id="confidenceFill"></div>
+                <form class="path" id="pathForm" novalidate>
+                    <label class="path__label" for="pathInput">Or scan a path on this machine</label>
+                    <div class="path__row">
+                        <input type="text" id="pathInput" name="path" autocomplete="off" spellcheck="false" placeholder="C:\Windows\System32\notepad.exe">
+                        <button id="scanPathBtn" class="btn btn--primary" type="submit">Scan</button>
+                    </div>
+                    <p class="path__help" id="pathHelp" aria-live="polite"></p>
+                </form>
+
+                <div class="history">
+                    <div class="history__head">
+                        <h2 class="history__title">This session</h2>
+                        <button class="link-btn" type="button" id="clearHistoryBtn" hidden>Clear</button>
+                    </div>
+                    <ol class="history__list" id="historyList" aria-label="Scanned files"></ol>
+                    <p class="history__empty" id="historyEmpty">Scans you run appear here, newest first.</p>
+                </div>
+            </aside>
+
+            <div class="report" id="resultsSection" aria-busy="false">
+                <!-- Empty -->
+                <div class="welcome" id="emptyState">
+                    <div class="welcome__intro">
+                        <h2 class="welcome__head">Know why a file is flagged.</h2>
+                        <p class="welcome__body">Every verdict comes with the features that pushed it, drawn to scale.</p>
+                        <button class="btn btn--outline" type="button" id="sampleBtn" data-path="C:\Windows\System32\notepad.exe">Try it on notepad.exe</button>
+                    </div>
+                    <ol class="route" aria-label="What a report shows">
+                        <li class="route__stop">
+                            <span class="route__num">1</span>
+                            <span class="route__name">Verdict</span>
+                            <span class="route__desc">The chance of malware against the 50 cut-off.</span>
+                        </li>
+                        <li class="route__stop">
+                            <span class="route__num">2</span>
+                            <span class="route__name">Why</span>
+                            <span class="route__desc">Each feature’s SHAP pull, toward benign or malware.</span>
+                        </li>
+                        <li class="route__stop">
+                            <span class="route__num">3</span>
+                            <span class="route__name">Structure</span>
+                            <span class="route__desc">Sections, entropy, flagged imports and hashes.</span>
+                        </li>
+                    </ol>
+                </div>
+
+                <!-- Loading -->
+                <div class="state state--loading" id="loadingOverlay" hidden>
+                    <p class="loading__line" id="loadingText" aria-live="polite">Analyzing</p>
+                    <div class="skel skel--plate"></div>
+                    <div class="skel skel--row"></div>
+                    <div class="skel skel--row"></div>
+                    <div class="skel skel--row skel--short"></div>
+                </div>
+
+                <!-- Error -->
+                <div class="state state--error" id="errorState" role="alert" hidden>
+                    <h2 class="state__head">That scan did not finish</h2>
+                    <p class="state__body" id="errorText"></p>
+                    <button class="btn btn--outline" type="button" id="retryBtn">Try again</button>
+                </div>
+
+                <!-- Full -->
+                <article class="result" id="resultView" hidden>
+                    <header class="result__head">
+                        <div class="result__name">
+                            <h2 class="result__file" id="resultFile"></h2>
+                            <p class="result__path" id="resultPath"></p>
                         </div>
-                    </div>
+                        <div class="result__actions">
+                            <button class="btn btn--outline btn--sm" type="button" id="exportBtn">Export JSON</button>
+                            <button class="btn btn--outline btn--sm" type="button" id="newScanBtn">New scan</button>
+                        </div>
+                    </header>
 
-                    <!-- File Info -->
-                    <div class="info-section" id="fileInfo">
-                        <h3>📄 File Information</h3>
-                        <div class="info-grid" id="fileInfoGrid"></div>
-                    </div>
+                    <section class="verdict" id="verdictContainer" aria-label="Verdict">
+                        <div class="verdict__word">
+                            <span class="verdict__kicker">Verdict</span>
+                            <strong class="verdict__label" id="verdictLabel"></strong>
+                            <span class="verdict__conf" id="confidenceText"></span>
+                        </div>
+                        <div class="verdict__scale">
+                            <p class="verdict__figure"><b id="probMalware"></b> chance of malware</p>
+                            <div class="scale" aria-hidden="true">
+                                <div class="scale__fill" id="confidenceFill"></div>
+                                <span class="scale__cut"></span>
+                            </div>
+                            <div class="scale__ticks" aria-hidden="true"><span>0</span><span>Cut-off 50</span><span>100</span></div>
+                        </div>
+                    </section>
 
-                    <!-- Explanation -->
-                    <div class="explanation-section" id="explanationSection">
-                        <h3>🔍 Analysis Explanation</h3>
-                        <div class="features-list" id="featuresList"></div>
-                    </div>
+                    <section class="block" aria-labelledby="whyHead">
+                        <div class="block__head">
+                            <h3 id="whyHead">Why</h3>
+                            <p class="block__note" id="whySummary"></p>
+                        </div>
+                        <div class="legend" aria-hidden="true"><span class="legend__item legend__item--benign">Toward benign</span><span class="legend__item legend__item--malware">Toward malware</span></div>
+                        <ol class="shap" id="featuresList"></ol>
+                        <button class="link-btn" type="button" id="toggleZeroBtn" aria-expanded="false" hidden></button>
+                    </section>
 
-                    <!-- Actions -->
-                    <div class="actions">
-                        <button class="btn btn-secondary" id="newScanBtn">New Scan</button>
-                    </div>
-                </div>
-            </section>
+                    <section class="block" id="peBlock" aria-labelledby="peHead">
+                        <div class="block__head"><h3 id="peHead">File</h3></div>
+                        <dl class="facts" id="fileInfoGrid"></dl>
+                    </section>
 
-            <!-- Loading Overlay -->
-            <div class="loading-overlay" id="loadingOverlay" style="display: none;">
-                <div class="loading-spinner"></div>
-                <p>Analyzing PE file...</p>
+                    <section class="block" id="sectionsBlock" aria-labelledby="secHead">
+                        <div class="block__head">
+                            <h3 id="secHead">Sections</h3>
+                            <p class="block__note">Entropy above 7 of 8 often means packed or encrypted data.</p>
+                        </div>
+                        <div class="table-wrap">
+                            <table class="table">
+                                <thead><tr><th scope="col">Name</th><th scope="col" class="num">Raw size</th><th scope="col" class="num">Virtual size</th><th scope="col">Entropy</th><th scope="col">Access</th></tr></thead>
+                                <tbody id="sectionsBody"></tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section class="block" id="importsBlock" aria-labelledby="impHead">
+                        <div class="block__head">
+                            <h3 id="impHead">Imports</h3>
+                            <p class="block__note" id="importsSummary"></p>
+                        </div>
+                        <ul class="chips chips--alert" id="suspiciousList" aria-label="Flagged imports"></ul>
+                        <details class="dlls">
+                            <summary>Imported libraries</summary>
+                            <ul class="chips" id="dllList"></ul>
+                        </details>
+                    </section>
+
+                    <section class="block" aria-labelledby="hashHead">
+                        <div class="block__head"><h3 id="hashHead">Hashes</h3></div>
+                        <dl class="hashes" id="hashList"></dl>
+                    </section>
+                </article>
             </div>
-        </main>
+        </section>
 
-        <!-- Footer -->
-        <footer class="footer">
-            <p>XAI-PE Analyzer • Powered by XGBoost + SHAP</p>
-        </footer>
-    </div>
+        <!-- Model view -->
+        <section class="view view--model" id="view-model" role="tabpanel" aria-labelledby="tab-model" hidden>
+            <div class="model">
+                <div class="block">
+                    <div class="block__head">
+                        <h2 id="impHeadModel">What the model weighs most</h2>
+                        <p class="block__note">Global feature importance across the model’s training data.</p>
+                    </div>
+                    <ol class="importance" id="importanceList" aria-labelledby="impHeadModel"></ol>
+                    <p class="state__body" id="importanceState">Loading importance</p>
+                </div>
+
+                <form class="block retrain" id="trainForm" novalidate>
+                    <div class="block__head">
+                        <h2>Retrain the demo model</h2>
+                        <p class="block__note">Trains on synthetic samples and replaces the saved model in models/demo.</p>
+                    </div>
+                    <label class="path__label" for="sampleCount">Training samples</label>
+                    <div class="path__row">
+                        <input type="number" id="sampleCount" name="n_samples" inputmode="numeric" min="500" max="20000" step="500" value="3000">
+                        <button class="btn btn--primary" type="submit" id="trainBtn">Retrain</button>
+                    </div>
+                    <p class="path__help" id="trainHelp" aria-live="polite"></p>
+                    <dl class="metrics" id="trainMetrics" hidden></dl>
+                </form>
+            </div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <p>XAI-PE Analyzer, powered by XGBoost and SHAP. Files are analyzed on this machine, and uploads are deleted after each scan.</p>
+    </footer>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
     <script src="/static/js/app.js"></script>
 </body>
