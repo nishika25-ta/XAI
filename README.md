@@ -185,8 +185,8 @@ For **educational and research use only**.
 - Only scan files you own or are allowed to analyze.
 - The demo model is trained on synthetic data and is not fit for real malware detection.
 - Run it in a controlled environment. It does not replace antivirus software.
-- The web server is meant for your own machine: it scans any path it is given, so do not expose it
-  to a network you do not trust.
+- The web server only listens on your own machine (127.0.0.1) and only answers its own page, because
+  it scans any path it is given. Do not expose it to a network.
 
 ## License
 
